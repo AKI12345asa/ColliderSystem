@@ -362,7 +362,7 @@ MonoBehaviour:
   meshCount: 1000
   movementBounds:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 20, y: 20, z: 20}
+    m_Extent: {x: 10, y: 10, z: 10}
   minSpeed: 1
   maxSpeed: 4
   randomSeed: 12345

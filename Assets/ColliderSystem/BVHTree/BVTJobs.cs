@@ -1,4 +1,4 @@
-﻿using Unity.Burst;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -101,7 +101,7 @@ public struct SortMortonCode : IJob
                 while (i <= j)
                 {
                     while (Compare(MortonData[i], pivot) < 0) i++;
-                    while (Compare(MortonData[j], pivot) > 0) j--;
+                    while (Compare(MortonData[j], pivot) > 0) j--; //这里不考虑相等的形况是因为比较已经避免了任意两个莫顿码出现相同所以不分三路做快排
 
                     if (i <= j)
                     {
@@ -157,7 +157,7 @@ public unsafe struct BuildBVTTreeJob : IJob
         }
         
         var nodes = (BVTNode*)Nodes.GetUnsafePtr();
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count; i++) //先生成所有子节点排列在最前面
         {
             nodes[i] = new BVTNode
             {
@@ -174,7 +174,7 @@ public unsafe struct BuildBVTTreeJob : IJob
         
         int taskCount = 1;
         int nextInternalNode = count;
-        BuildTasks[0] = new BVTBuildTask
+        BuildTasks[0] = new BVTBuildTask //创建根节点
         {
             Left = 0,
             Right = count - 1,
@@ -186,7 +186,7 @@ public unsafe struct BuildBVTTreeJob : IJob
         {
             BVTBuildTask task = BuildTasks[--taskCount];
             int nodeIndex;
-            if (task.Left == task.Right)
+            if (task.Left == task.Right) //说明当前分配到叶子节点了
             {
                 nodeIndex = task.Left;
             }
@@ -234,7 +234,7 @@ public unsafe struct BuildBVTTreeJob : IJob
             }
         }
 
-        //轮流创建节点之后合并
+        //轮流创建节点之后合并,从最小非叶子节点开始向上合并
         for (int i = nextInternalNode - 1; i >= count; i--)
         {
             BVTNode* node = nodes + i;
@@ -259,6 +259,7 @@ public struct GetBvtCheckCoupleJob : IJobParallelFor
     [ReadOnly]public NativeArray<BVTNode> Nodes;
     public NativeStream.Writer Result;
     public int RootIndex;
+    public bool RequireIndexOrder;
     
     public void Execute(int index)
     {
@@ -283,7 +284,8 @@ public struct GetBvtCheckCoupleJob : IJobParallelFor
                 }
                 if (currentNode.IsLeaf)
                 {
-                    if (currentNode.ColliderID != checkBound.Id && checkBound.EntityIndex < currentNode.EntityIndex
+                    if (currentNode.ColliderID != checkBound.Id
+                        && (!RequireIndexOrder || checkBound.EntityIndex < currentNode.EntityIndex)
                         && (checkBound.Layer & currentNode.Layer) != 0) //比较序号其实就是保证碰撞对不会重复计算,因为碰撞对是对称的所以只要保证碰撞体1的序号小于碰撞体2的序号就可以了
                     {
                         var type1 = checkBound.ColliderType;

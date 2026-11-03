@@ -88,11 +88,18 @@ public class ColliderSystem:IDisposable
         // 容量按字典实际数量给；真实数量要等遍历结束才确定
         var transformArray = new TransformAccessArray(Mathf.Max(1, ColliderDic.Count));
         NativeArray<float3> mtvArray = default;
+        NativeArray<int> staticFlags = default;
+        NativeList<ColliderBoundsData> dynamicBounds = default;
+        NativeList<ColliderBoundsData> staticBounds = default;
         BVTTree bvtTree = null;
+        BVTTree staticTree = null;
+        NativeStream staticCouples = default;
+        NativeStream staticResults = default;
         HashSet<ColliderCouple> currentSet = null;
         bool stateCommitted = false;
         try
         {
+            staticFlags = new NativeArray<int>(Mathf.Max(1, ColliderDic.Count), Allocator.TempJob);
             int boxIndex = 0;
             int sphereIndex = 0;
             int capsuleIndex = 0;
@@ -102,6 +109,7 @@ public class ColliderSystem:IDisposable
             {
                 MColliderBase collider = registeredColliders.Current;
                 transformArray.Add(collider.transform);
+                staticFlags[index] = collider.gameObject.isStatic ? 1 : 0;
                 switch (collider)
                 {
                     case MBoxCollider boxCollider:
@@ -162,9 +170,34 @@ public class ColliderSystem:IDisposable
                 handle = fillEntityJob.Schedule(colliderCount, 64,handle);
             }
             bvtTree = new BVTTree(1024, new Vector3(1, 1, 1));
-            handle =  bvtTree.ScheduleBuild(boundsSlice,handle);
-            handle = bvtTree.GetIntersectingObjects(boundsSlice, out couples, handle);
-            results = new NativeStream(Math.Max(1, colliderCount), Allocator.TempJob);
+            staticTree = new BVTTree(1024, new Vector3(1, 1, 1));
+
+            dynamicBounds = new NativeList<ColliderBoundsData>(Mathf.Max(1, colliderCount), Allocator.TempJob);
+            staticBounds = new NativeList<ColliderBoundsData>(Mathf.Max(1, colliderCount), Allocator.TempJob);
+            if (colliderCount > 0)
+            {
+                var partitionJob = new PartitionBoundsJob
+                {
+                    Bounds = boundsSlice,
+                    IsStatic = staticFlags,
+                    DynamicWriter = dynamicBounds.AsParallelWriter(),
+                    StaticWriter = staticBounds.AsParallelWriter()
+                };
+                handle = partitionJob.Schedule(handle);
+            }
+            handle.Complete();
+
+            var dynamicArray = dynamicBounds.AsArray();
+            var staticArray = staticBounds.AsArray();
+            int dynamicCount = dynamicArray.Length;
+
+            handle = bvtTree.ScheduleBuild(dynamicArray);
+            handle = staticTree.ScheduleBuild(staticArray, handle);
+            handle = bvtTree.GetIntersectingObjects(dynamicArray, out couples, handle);
+            handle = staticTree.GetIntersectingObjects(dynamicArray, out staticCouples, handle, false);
+
+            results = new NativeStream(Math.Max(1, dynamicCount), Allocator.TempJob);
+            staticResults = new NativeStream(Math.Max(1, dynamicCount), Allocator.TempJob);
             var collideHandler = new ColliderHandlerJob
             {
                 BoxColliderEntities = boxSlice,
@@ -174,39 +207,54 @@ public class ColliderSystem:IDisposable
                 ColliderCoupleStream = couples.AsReader(),
                 Result = results.AsWriter()
             };
-            handle = collideHandler.Schedule(colliderCount, 64, handle);
+            handle = collideHandler.Schedule(dynamicCount, 64, handle);
+            var staticCollideHandler = new ColliderHandlerJob
+            {
+                BoxColliderEntities = boxSlice,
+                SphereColliderEntities = sphereSlice,
+                CapsuleColliderEntities = capsuleSlice,
+                MeshColliderEntities = meshSlice,
+                ColliderCoupleStream = staticCouples.AsReader(),
+                Result = staticResults.AsWriter()
+            };
+            handle = staticCollideHandler.Schedule(dynamicCount, 64, handle);
             handle.Complete();
-            var resultReader = results.AsReader();
+
             currentSet = CoupleSets[SetIndex];
             var previousSet = CoupleSets[1 - SetIndex];
-            
+
             var pendingEvents = new List<PendingCollisionEvent>();
-            for(int i = 0; i < colliderCount; i++)
+            void ReadCouples(NativeStream.Reader resultReader, int resultCount)
             {
-                resultReader.BeginForEachIndex(i);
-                while (resultReader.RemainingItemCount > 0)
+                for (int i = 0; i < resultCount; i++)
                 {
-                    var couple = resultReader.Read<ColliderCouple>();
-                    if (!ColliderDic.TryGetValue(couple.ColliderAId, out var collider1) || !ColliderDic.TryGetValue(couple.ColliderBId, out var collider2))
+                    resultReader.BeginForEachIndex(i);
+                    while (resultReader.RemainingItemCount > 0)
                     {
-                        continue;
+                        var couple = resultReader.Read<ColliderCouple>();
+                        if (!ColliderDic.TryGetValue(couple.ColliderAId, out var collider1) || !ColliderDic.TryGetValue(couple.ColliderBId, out var collider2))
+                        {
+                            continue;
+                        }
+                        if (!currentSet.Add(couple))
+                        {
+                            continue;
+                        }
+                        if(collider1.IsTrigger == 0 && collider2.IsTrigger == 0)
+                        {
+                            CalculateMTV(collider1,collider2,couple.MVT,out var mtv1,out var mtv2);
+                            mtvArray[ColliderIndexDic[couple.ColliderAId]] += mtv1;
+                            mtvArray[ColliderIndexDic[couple.ColliderBId]] += mtv2;
+                            continue;
+                        }
+                        TriggerEventType eventType = previousSet.Contains(couple) ? TriggerEventType.Stay : TriggerEventType.Enter;
+                        pendingEvents.Add(new PendingCollisionEvent(eventType, collider1, collider2));
                     }
-                    if (!currentSet.Add(couple))
-                    {
-                        continue;
-                    }
-                    if(collider1.IsTrigger == 0 && collider2.IsTrigger == 0)
-                    {
-                        CalculateMTV(collider1,collider2,couple.MVT,out var mtv1,out var mtv2);
-                        mtvArray[ColliderIndexDic[couple.ColliderAId]] += mtv1;
-                        mtvArray[ColliderIndexDic[couple.ColliderBId]] += mtv2;
-                        continue;
-                    }
-                    TriggerEventType eventType = previousSet.Contains(couple) ? TriggerEventType.Stay : TriggerEventType.Enter;
-                    pendingEvents.Add(new PendingCollisionEvent(eventType, collider1, collider2));
+                    resultReader.EndForEachIndex();
                 }
-                resultReader.EndForEachIndex();
             }
+            ReadCouples(results.AsReader(), dynamicCount);
+            ReadCouples(staticResults.AsReader(), dynamicCount);
             var mtvJob = new ColliderMTVJob() { MTVArray = mtvArray };
             mtvJob.Schedule(transformArray).Complete();
             foreach (var couple in previousSet)
@@ -257,8 +305,14 @@ public class ColliderSystem:IDisposable
             finally
             {
                 if (couples.IsCreated) couples.Dispose();
+                if (staticCouples.IsCreated) staticCouples.Dispose();
                 if (results.IsCreated) results.Dispose();
+                if (staticResults.IsCreated) staticResults.Dispose();
                 if (bvtTree != null) bvtTree.Dispose();
+                if (staticTree != null) staticTree.Dispose();
+                if (dynamicBounds.IsCreated) dynamicBounds.Dispose();
+                if (staticBounds.IsCreated) staticBounds.Dispose();
+                if (staticFlags.IsCreated) staticFlags.Dispose();
                 if(mtvArray.IsCreated) mtvArray.Dispose();
                 if(transformArray.isCreated) transformArray.Dispose();
                 

@@ -112,11 +112,7 @@ public class BVTTree : IDisposable
                 buildDependency = sortJob.Schedule(buildDependency);
             }
         }
-        RootIndex[0] = colliderBounds.Length == 0
-            ? -1
-            : colliderBounds.Length == 1
-                ? 0
-                : colliderBounds.Length;
+        RootIndex[0] = colliderBounds.Length == 0 ? -1 : colliderBounds.Length == 1 ? 0 : colliderBounds.Length;
         var buildJob = new BuildBVTTreeJob
         {
             ColliderBounds = colliderBounds,
@@ -146,16 +142,18 @@ public class BVTTree : IDisposable
     public JobHandle GetIntersectingObjects(
         NativeArray<ColliderBoundsData> checkBounds,
         out NativeStream colliderCoupleData,
-        JobHandle dependsOn = default)
+        JobHandle dependsOn = default,
+        bool requireIndexOrder = true)
     {
         colliderCoupleData = new NativeStream(math.max(1, checkBounds.Length), Allocator.TempJob);
-        return ScheduleIntersectionJob(checkBounds, colliderCoupleData, dependsOn);
+        return ScheduleIntersectionJob(checkBounds, colliderCoupleData, dependsOn, requireIndexOrder);
     }
 
     private JobHandle ScheduleIntersectionJob(
         NativeArray<ColliderBoundsData> checkBounds,
         NativeStream colliderCoupleData,
-        JobHandle dependsOn)
+        JobHandle dependsOn,
+        bool requireIndexOrder)
     {
         int rootIndex = RootIndex.IsCreated && RootIndex.Length > 0 ? RootIndex[0] : -1;
         var checkJob = new GetBvtCheckCoupleJob
@@ -163,6 +161,7 @@ public class BVTTree : IDisposable
             ColliderBounds = checkBounds,
             Nodes = Nodes,
             RootIndex = rootIndex,
+            RequireIndexOrder = requireIndexOrder,
             Result = colliderCoupleData.AsWriter(),
         };
         return checkJob.Schedule(checkBounds.Length, 64, dependsOn);
