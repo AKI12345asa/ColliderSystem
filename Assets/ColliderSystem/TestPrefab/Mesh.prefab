@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 7684918790408030542}
   - component: {fileID: 8921632148659631305}
   m_Layer: 0
-  m_Name: SM_Prop_AirConditioningUnit_01
+  m_Name: Mesh
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

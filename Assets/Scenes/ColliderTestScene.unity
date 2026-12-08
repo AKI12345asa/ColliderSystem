@@ -319,7 +319,7 @@ GameObject:
   - component: {fileID: 1087481398}
   - component: {fileID: 1087481399}
   m_Layer: 0
-  m_Name: ColliderTest
+  m_Name: TriggerColliderTest
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -356,10 +356,10 @@ MonoBehaviour:
   spherePrefab: {fileID: 1338257306503794524, guid: 3fb8d2630ad18314f8d11ebc2e500300, type: 3}
   capsulePrefab: {fileID: 2705162100444839000, guid: 5b080ef3841c1ca44a7c90e126c9c2d7, type: 3}
   meshPrefab: {fileID: 6923871768298569235, guid: a2688c18714c722409d6a0853b568b7e, type: 3}
-  boxCount: 1000
-  sphereCount: 1000
-  capsuleCount: 1000
-  meshCount: 1000
+  boxCount: 0
+  sphereCount: 0
+  capsuleCount: 0
+  meshCount: 0
   movementBounds:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 10, y: 10, z: 10}
