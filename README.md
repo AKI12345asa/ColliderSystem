@@ -66,9 +66,6 @@ Assets/ColliderSystem/
 ## 运行
 
 1. 用 Unity Hub 以 **2022.3.62f3c1** 打开本目录；
-2. 打开 `Assets/Scenes/SampleScene.unity`；
-3. 场景中的 `ColliderSystemTest` 会在 `FixedUpdate` 调用 `ColliderSystem.UpdateCollision()`。
-
-> **关于素材**：`Assets/Scenes/Demo.unity` 是完整演示场景，它使用了 Synty POLYGON 系列素材。
-> 由于素材授权不允许再分发，`Assets/ArtResources` **未包含在本仓库中**，因此 Demo 场景会缺少模型与材质。
-> 碰撞检测逻辑本身不依赖任何美术资源，用基础几何体即可复现。
+2. 打开 `Assets/Scenes/ColliderTestScene.unity`；
+3. 场景中的 `TriggerColliderTest` 会在 `FixedUpdate` 调用 `ColliderSystem.UpdateCollision()`。
+4. 该Test主要校验的是Trigger的运行数量上限，Collider之间的碰撞挤压可以使用"ColliderSystem/TestPrefab"里面的Prefab来查看碰撞挤压情况
