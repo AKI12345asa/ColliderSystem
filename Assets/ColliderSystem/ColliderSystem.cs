@@ -343,6 +343,11 @@ public class ColliderSystem:IDisposable
             MeshTreeDic.Clear();
             MeshTreeRefCounts.Clear();
             ColliderIndexDic.Clear();
+            ColliderDic.Clear();
+            BoxCount = 0;
+            SphereCount = 0;
+            CapsuleCount = 0;
+            MeshCount = 0;
             _instance = null;
     }
 
@@ -577,34 +582,34 @@ public class ColliderSystem:IDisposable
 
     public static void RegisterCollider(MColliderBase collider)
     {
-        if (_instance == null) return;  
+        var instance = Instance;
         var id = collider.GetInstanceID();
-        ColliderDic.Add(id, collider);
+        ColliderDic[id] = collider;
         switch (collider)
         {
             case MMeshCollider meshCollider:
                 MeshCount++;
                 var vertices = ToFloat3NativeArray(meshCollider.SharedMesh.vertices, Allocator.Persistent);
                 var triangles = new NativeArray<int>(meshCollider.SharedMesh.triangles,Allocator.Persistent);
-                Instance.MeshVertexDic.Add(id,vertices);
-                Instance.MeshTriangleDic.Add(id,triangles);
-                Instance.MeshTreeBuildBuffer.Add(id);
-                ExpansionNativeArray(ref Instance.MeshColliderEntities, MeshCount);
+                instance.MeshVertexDic[id] = vertices;
+                instance.MeshTriangleDic[id] = triangles;
+                instance.MeshTreeBuildBuffer.Add(id);
+                ExpansionNativeArray(ref instance.MeshColliderEntities, MeshCount);
                 break;
             case MSphereCollider:
                 SphereCount++;
-                ExpansionNativeArray(ref Instance.SphereColliderEntities, SphereCount);
+                ExpansionNativeArray(ref instance.SphereColliderEntities, SphereCount);
                 break;
             case MCapsuleCollider:
                 CapsuleCount++;
-                ExpansionNativeArray(ref Instance.CapsuleColliderEntities, CapsuleCount);
+                ExpansionNativeArray(ref instance.CapsuleColliderEntities, CapsuleCount);
                 break;
             case MBoxCollider:
                 BoxCount++;
-                ExpansionNativeArray(ref Instance.BoxColliderEntities, BoxCount);
+                ExpansionNativeArray(ref instance.BoxColliderEntities, BoxCount);
                 break;
         }
-        ExpansionNativeArray(ref Instance.ColliderBoundsEntities, BoxCount + SphereCount + CapsuleCount + MeshCount);
+        ExpansionNativeArray(ref instance.ColliderBoundsEntities, BoxCount + SphereCount + CapsuleCount + MeshCount);
     }
 
     private static void ExpansionNativeArray<T>(ref NativeArray<T> array, int requiredCount) where T : struct
